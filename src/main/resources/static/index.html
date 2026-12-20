@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Cross-App REST API Store</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1f2937; }
+        h1, h2 { margin-bottom: 0.5rem; }
+        .card { border: 1px solid #d1d5db; border-radius: 8px; padding: 1rem; margin-bottom: 1.5rem; background: #fff; }
+        form { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; }
+        input, textarea, button { padding: 0.5rem; font-size: 0.95rem; border: 1px solid #9ca3af; border-radius: 6px; }
+        textarea { grid-column: span 2; resize: vertical; }
+        button { cursor: pointer; background: #2563eb; color: #fff; border: none; }
+        button.danger { background: #dc2626; }
+        button.secondary { background: #4b5563; }
+        table { width: 100%; border-collapse: collapse; margin-top: 0.75rem; }
+        th, td { border-bottom: 1px solid #e5e7eb; text-align: left; padding: 0.5rem; }
+        .actions { display: flex; gap: 0.4rem; }
+        .status { color: #b91c1c; font-size: 0.9rem; margin-top: 0.5rem; }
+    </style>
+</head>
+<body>
+<h1>Cross-App REST API Store</h1>
+
+<div class="card">
+    <h2 id="form-title">Add Local Product</h2>
+    <form id="product-form">
+        <input type="hidden" id="product-id">
+        <input type="text" id="name" placeholder="Name" required>
+        <input type="text" id="category" placeholder="Category" required>
+        <input type="number" step="0.01" id="price" placeholder="Price" required>
+        <input type="text" id="description" placeholder="Description" required>
+        <button type="submit">Save Product</button>
+        <button type="button" class="secondary" onclick="resetForm()">Cancel</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2>My Local Products (<code>/api/products</code>)</h2>
+    <table>
+        <thead>
+        <tr><th>ID</th><th>Name</th><th>Category</th><th>Price</th><th>Description</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="local-body"></tbody>
+    </table>
+</div>
+
+<div class="card">
+    <h2>Partner's Products (<code>/api/external/products</code>)</h2>
+    <button onclick="loadPartner()">Refresh Partner Products</button>
+    <div id="partner-status" class="status"></div>
+    <table>
+        <thead>
+        <tr><th>ID</th><th>Name</th><th>Category</th><th>Price</th><th>Description</th></tr>
+        </thead>
+        <tbody id="partner-body"></tbody>
+    </table>
+</div>
+
+<script>
+    async function loadLocal() {
+        const res = await fetch('/api/products');
+        const items = await res.json();
+        const tbody = document.getElementById('local-body');
+        tbody.innerHTML = items.map(p => `
+            <tr>
+                <td>${p.id}</td>
+                <td>${escapeHtml(p.name)}</td>
+                <td>${escapeHtml(p.category)}</td>
+                <td>${Number(p.price).toFixed(2)}</td>
+                <td>${escapeHtml(p.description)}</td>
+                <td class="actions">
+                    <button onclick='editProduct(${JSON.stringify(p)})'>Edit</button>
+                    <button class="danger" onclick="deleteProduct(${p.id})">Delete</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    async function loadPartner() {
+        const status = document.getElementById('partner-status');
+        status.textContent = '';
+        try {
+            const res = await fetch('/api/external/products');
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const items = await res.json();
+            const tbody = document.getElementById('partner-body');
+            tbody.innerHTML = items.map(p => `
+                <tr>
+                    <td>${p.id}</td>
+                    <td>${escapeHtml(p.name)}</td>
+                    <td>${escapeHtml(p.category)}</td>
+                    <td>${Number(p.price).toFixed(2)}</td>
+                    <td>${escapeHtml(p.description)}</td>
+                </tr>
+            `).join('');
+        } catch (err) {
+            status.textContent = 'Could not load partner products: ' + err.message;
+        }
+    }
+
+    document.getElementById('product-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('product-id').value;
+        const payload = {
+            name: document.getElementById('name').value,
+            category: document.getElementById('category').value,
+            price: parseFloat(document.getElementById('price').value),
+            description: document.getElementById('description').value
+        };
+        const url = id ? `/api/products/${id}` : '/api/products';
+        const method = id ? 'PUT' : 'POST';
+        await fetch(url, {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        resetForm();
+        loadLocal();
+    });
+
+    function editProduct(p) {
+        document.getElementById('form-title').textContent = `Edit Product #${p.id}`;
+        document.getElementById('product-id').value = p.id;
+        document.getElementById('name').value = p.name;
+        document.getElementById('category').value = p.category;
+        document.getElementById('price').value = p.price;
+        document.getElementById('description').value = p.description;
+    }
+
+    function resetForm() {
+        document.getElementById('form-title').textContent = 'Add Local Product';
+        document.getElementById('product-id').value = '';
+        document.getElementById('product-form').reset();
+    }
+
+    async function deleteProduct(id) {
+        await fetch(`/api/products/${id}`, { method: 'DELETE' });
+        loadLocal();
+    }
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text ?? '';
+        return div.innerHTML;
+    }
+
+    loadLocal();
+    loadPartner();
+</script>
+</body>
+</html>
